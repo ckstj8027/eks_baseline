@@ -1,0 +1,17 @@
+# Java 11 버전을 베이스 이미지로 사용합니다.
+FROM eclipse-temurin:11-jdk-focal
+
+# JAR 파일이 위치할 디렉토리를 지정합니다.
+ARG JAR_FILE=build/libs/eks_baseline-0.0.1-SNAPSHOT.jar
+
+# 작업 디렉토리를 /app으로 설정합니다.
+WORKDIR /app
+
+# 빌드된 JAR 파일을 컨테이너의 /app/app.jar로 복사합니다.
+COPY ${JAR_FILE} app.jar
+
+# 애플리케이션이 8080 포트를 사용함을 명시합니다.
+EXPOSE 8080
+
+# 컨테이너가 시작될 때 JAR 파일을 실행합니다.
+ENTRYPOINT ["java","-jar","/app/app.jar"]

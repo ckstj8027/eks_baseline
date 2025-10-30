@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Log Baseline Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; }
+        .chart-container { width: 80%; margin: auto; }
+    </style>
+</head>
+<body>
+
+<div class="chart-container">
+    <h2>Log Volume (지난 1시간)</h2>
+    <canvas id="logVolumeChart"></canvas>
+</div>
+
+<div class="chart-container">
+    <h2>Error Rate (지난 1시간)</h2>
+    <canvas id="errorRateChart"></canvas>
+</div>
+
+<script>
+    const logVolumeCtx = document.getElementById('logVolumeChart').getContext('2d');
+    const errorRateCtx = document.getElementById('errorRateChart').getContext('2d');
+
+    const logVolumeChart = new Chart(logVolumeCtx, {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Log Volume', data: [], borderColor: 'rgb(75, 192, 192)', tension: 0.1 }] },
+        options: { animation: false }
+    });
+
+    const errorRateChart = new Chart(errorRateCtx, {
+        type: 'line',
+        data: { labels: [], datasets: [{ label: 'Error Rate', data: [], borderColor: 'rgb(255, 99, 132)', tension: 0.1 }] },
+        options: { animation: false }
+    });
+
+    async function fetchData() {
+        try {
+            const response = await fetch('/api/metrics/history');
+            const data = await response.json();
+
+            const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
+            const logVolumes = data.map(d => d.logVolume);
+            const errorRates = data.map(d => d.errorRate);
+
+            logVolumeChart.data.labels = labels;
+            logVolumeChart.data.datasets[0].data = logVolumes;
+            logVolumeChart.update();
+
+            errorRateChart.data.labels = labels;
+            errorRateChart.data.datasets[0].data = errorRates;
+            errorRateChart.update();
+
+        } catch (error) {
+            console.error('Error fetching data:', error);
+        }
+    }
+
+    // 10초마다 데이터 갱신
+    setInterval(fetchData, 10000);
+    // 페이지 로드 시 즉시 실행
+    fetchData();
+</script>
+
+</body>
+</html>
