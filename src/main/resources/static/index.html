@@ -4,65 +4,129 @@
     <meta charset="UTF-8">
     <title>Log Baseline Dashboard</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
     <style>
-        body { font-family: sans-serif; }
-        .chart-container { width: 80%; margin: auto; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; margin: 20px; background-color: #f4f6f8; color: #333; }
+        h1, h2 { margin-top: 0; }
+        .dashboard-container { display: flex; flex-wrap: wrap; gap: 20px; }
+        .chart-container { background-color: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 20px; flex: 1; min-width: 400px; }
+        .log-section { display: flex; flex-direction: column; gap: 20px; width: 100%; }
+        .log-container { background-color: #fff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 20px; flex: 1; min-width: 300px; min-height: 600px; display: flex; flex-direction: column; }
+        .log-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .clear-btn { padding: 5px 10px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; background-color: #f0f0f0; }
+        .clear-btn:hover { background-color: #e0e0e0; }
+        .log-stream { flex-grow: 1; overflow-y: auto; background-color: #1e1e1e; color: #d4d4d4; padding: 15px; border-radius: 4px; font-family: "Courier New", Courier, monospace; font-size: 14px; white-space: pre-wrap; margin-top: 10px; }
+        .log-line { padding: 2px 0; }
+        .log-line.info { color: #a6e22e; }
+        .log-line.warn { color: #f0e68c; }
+        .log-line.error { color: #f92672; }
     </style>
 </head>
 <body>
 
-<div class="chart-container">
-    <h2>Log Volume (지난 1시간)</h2>
-    <canvas id="logVolumeChart"></canvas>
+<h1>실시간 로그 분석 대시보드</h1>
+
+<div class="dashboard-container">
+    <div class="chart-container">
+        <h2>Application Log Volume (지난 1시간)</h2>
+        <canvas id="logVolumeChart"></canvas>
+    </div>
+    <div class="chart-container">
+        <h2>Application Error Rate (지난 1시간)</h2>
+        <canvas id="errorRateChart"></canvas>
+    </div>
 </div>
 
-<div class="chart-container">
-    <h2>Error Rate (지난 1시간)</h2>
-    <canvas id="errorRateChart"></canvas>
+<div class="dashboard-container log-section">
+    <div class="log-container">
+        <div class="log-header"><h2>Application Logs</h2><button class="clear-btn" data-target="applicationLogStream">Clear</button></div>
+        <div id="applicationLogStream" class="log-stream"></div>
+    </div>
+    <div class="log-container">
+        <div class="log-header"><h2>Dataplane Logs</h2><button class="clear-btn" data-target="dataplaneLogStream">Clear</button></div>
+        <div id="dataplaneLogStream" class="log-stream"></div>
+    </div>
+    <div class="log-container">
+        <div class="log-header"><h2>Host Logs</h2><button class="clear-btn" data-target="hostLogStream">Clear</button></div>
+        <div id="hostLogStream" class="log-stream"></div>
+    </div>
 </div>
 
 <script>
+    // --- Chart.js 코드 ---
     const logVolumeCtx = document.getElementById('logVolumeChart').getContext('2d');
     const errorRateCtx = document.getElementById('errorRateChart').getContext('2d');
+    const logVolumeChart = new Chart(logVolumeCtx, { type: 'line', data: { labels: [], datasets: [{ label: 'Log Volume', data: [], borderColor: 'rgb(75, 192, 192)', tension: 0.1 }] }, options: { animation: false } });
+    const errorRateChart = new Chart(errorRateCtx, { type: 'line', data: { labels: [], datasets: [{ label: 'Error Rate', data: [], borderColor: 'rgb(255, 99, 132)', tension: 0.1 }] }, options: { animation: false } });
 
-    const logVolumeChart = new Chart(logVolumeCtx, {
-        type: 'line',
-        data: { labels: [], datasets: [{ label: 'Log Volume', data: [], borderColor: 'rgb(75, 192, 192)', tension: 0.1 }] },
-        options: { animation: false }
-    });
-
-    const errorRateChart = new Chart(errorRateCtx, {
-        type: 'line',
-        data: { labels: [], datasets: [{ label: 'Error Rate', data: [], borderColor: 'rgb(255, 99, 132)', tension: 0.1 }] },
-        options: { animation: false }
-    });
-
-    async function fetchData() {
+    async function fetchChartData() {
         try {
             const response = await fetch('/api/metrics/history');
             const data = await response.json();
-
             const labels = data.map(d => new Date(d.timestamp).toLocaleTimeString());
-            const logVolumes = data.map(d => d.logVolume);
-            const errorRates = data.map(d => d.errorRate);
-
             logVolumeChart.data.labels = labels;
-            logVolumeChart.data.datasets[0].data = logVolumes;
+            logVolumeChart.data.datasets[0].data = data.map(d => d.logVolume);
             logVolumeChart.update();
-
             errorRateChart.data.labels = labels;
-            errorRateChart.data.datasets[0].data = errorRates;
+            errorRateChart.data.datasets[0].data = data.map(d => d.errorRate);
             errorRateChart.update();
-
         } catch (error) {
-            console.error('Error fetching data:', error);
+            console.error('Error fetching chart data:', error);
         }
     }
+    setInterval(fetchChartData, 10000);
+    fetchChartData();
 
-    // 10초마다 데이터 갱신
-    setInterval(fetchData, 10000);
-    // 페이지 로드 시 즉시 실행
-    fetchData();
+    // --- WebSocket 코드 ---
+    const appLogStreamDiv = document.getElementById('applicationLogStream');
+    const dataplaneLogStreamDiv = document.getElementById('dataplaneLogStream');
+    const hostLogStreamDiv = document.getElementById('hostLogStream');
+
+    function showLog(message, streamDiv) {
+        const logLine = document.createElement('div');
+        logLine.classList.add('log-line');
+        
+        const lowerCaseMessage = message.toLowerCase();
+        if (lowerCaseMessage.includes('error')) {
+            logLine.classList.add('error');
+        } else if (lowerCaseMessage.includes('warn')) {
+            logLine.classList.add('warn');
+        } else {
+            logLine.classList.add('info');
+        }
+
+        logLine.textContent = message;
+        streamDiv.appendChild(logLine);
+        streamDiv.scrollTop = streamDiv.scrollHeight;
+    }
+
+    const socket = new SockJS('/ws');
+    const stompClient = Stomp.over(socket);
+
+    stompClient.connect({}, function (frame) {
+        console.log('WebSocket Connected: ' + frame);
+
+        stompClient.subscribe('/topic/logs/application', function (logMessage) {
+            showLog(logMessage.body, appLogStreamDiv);
+        });
+
+        stompClient.subscribe('/topic/logs/dataplane', function (logMessage) {
+            showLog(logMessage.body, dataplaneLogStreamDiv);
+        });
+
+        stompClient.subscribe('/topic/logs/host', function (logMessage) {
+            showLog(logMessage.body, hostLogStreamDiv);
+        });
+    });
+
+    document.querySelectorAll('.clear-btn').forEach(button => {
+        button.addEventListener('click', function() {
+            const targetId = this.getAttribute('data-target');
+            document.getElementById(targetId).innerHTML = '';
+        });
+    });
+
 </script>
 
 </body>

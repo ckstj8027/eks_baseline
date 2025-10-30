@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,22 +17,58 @@ public class LogIngestController {
 
     private static final Logger logger = LoggerFactory.getLogger(LogIngestController.class);
     private final LogProcessingService logProcessingService;
-    private final ObjectMapper objectMapper; // JSON 수동 파싱을 위해 ObjectMapper 주입
+    private final ObjectMapper objectMapper;
+    private final SimpMessagingTemplate messagingTemplate;
 
-    public LogIngestController(LogProcessingService logProcessingService, ObjectMapper objectMapper) {
+    public LogIngestController(LogProcessingService logProcessingService, ObjectMapper objectMapper, SimpMessagingTemplate messagingTemplate) {
         this.logProcessingService = logProcessingService;
         this.objectMapper = objectMapper;
+        this.messagingTemplate = messagingTemplate;
     }
 
-    @PostMapping("/log/ingest")
-    public void ingestLogs(@RequestBody String rawBody) { // 1. 요청을 순수 문자열로 받습니다.
+    @PostMapping("/log/ingest/application")
+    public void ingestApplicationLogs(@RequestBody String rawBody) {
+        logger.info("Received [application] raw request body: {}", rawBody);
         try {
-            // 2. 문자열을 List<LogRecord>로 직접 파싱을 시도합니다.
             List<LogRecord> logRecords = objectMapper.readValue(rawBody, new TypeReference<List<LogRecord>>() {});
-            logProcessingService.processLogs(logRecords); // 성공 시 서비스 로직 호출
+            logProcessingService.processLogs(logRecords);
+            for (LogRecord record : logRecords) {
+                if (record != null && record.getLog() != null) {
+                    messagingTemplate.convertAndSend("/topic/logs/application", record.getLog());
+                }
+            }
         } catch (JsonProcessingException e) {
-            // 3. 파싱 실패 시, 원본 데이터를 에러 로그로 남깁니다.
-            logger.error("Failed to parse incoming log data. Raw Body: {}", rawBody, e);
+            logger.error("Failed to parse [application] log data.", e);
+        }
+    }
+
+    @PostMapping("/log/ingest/dataplane")
+    public void ingestDataplaneLogs(@RequestBody String rawBody) {
+        logger.info("Received [dataplane] raw request body: {}", rawBody);
+        try {
+            List<LogRecord> logRecords = objectMapper.readValue(rawBody, new TypeReference<List<LogRecord>>() {});
+            for (LogRecord record : logRecords) {
+                if (record != null && record.getLog() != null) {
+                    messagingTemplate.convertAndSend("/topic/logs/dataplane", record.getLog());
+                }
+            }
+        } catch (JsonProcessingException e) {
+            logger.error("Failed to parse [dataplane] log data.", e);
+        }
+    }
+
+    @PostMapping("/log/ingest/host")
+    public void ingestHostLogs(@RequestBody String rawBody) {
+        logger.info("Received [host] raw request body: {}", rawBody);
+        try {
+            List<LogRecord> logRecords = objectMapper.readValue(rawBody, new TypeReference<List<LogRecord>>() {});
+            for (LogRecord record : logRecords) {
+                if (record != null && record.getLog() != null) {
+                    messagingTemplate.convertAndSend("/topic/logs/host", record.getLog());
+                }
+            }
+        } catch (JsonProcessingException e) {
+            logger.error("Failed to parse [host] log data.", e);
         }
     }
 }

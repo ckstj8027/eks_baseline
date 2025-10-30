@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @Service
 public class LogProcessingService {
 
-    private final Queue<LogRecord.LogContent> logQueue = new ConcurrentLinkedQueue<>();
+    private final Queue<LogRecord> logQueue = new ConcurrentLinkedQueue<>();
     private final BaselineMetrics baselineMetrics = new BaselineMetrics();
     private final MetricHistoryRepository metricHistoryRepository;
 
@@ -32,11 +32,7 @@ public class LogProcessingService {
     }
 
     public void processLogs(List<LogRecord> logRecords) {
-        for (LogRecord logRecord : logRecords) {
-            if (logRecord != null && logRecord.getRecord() != null) {
-                logQueue.add(logRecord.getRecord());
-            }
-        }
+        logQueue.addAll(logRecords);
     }
 
     @Scheduled(fixedRate = 60000)
